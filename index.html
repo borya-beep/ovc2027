@@ -629,50 +629,76 @@
             // --- Взрыв происходит чуть позже, после "подлёта" ракеты ---
             const t0 = now + 0.35;
 
-            // --- 2. Шумовой залп с огибающей (громкий хлопок, затухающий ~1.2 с) ---
+            // --- 2. Низкий "перекатывающийся" залп (без ревербераций) ---
+            // Длинный гул как от уличного взрыва, но конец резко обрывается:
+            // белый шум полностью затухает до остановки источника, чтобы не "сыпалось"
+            const boomDur = 2.6;   // общая длительность залпа
+            const fadeEnd = 2.2;   // к этому моменту громкость уже ~0 (быстрое затухание конца)
             const boom = ctx.createBufferSource();
-            boom.buffer = makeNoiseBuffer(ctx, 1.4);
-            const boomFilter = ctx.createBiquadFilter();
-            boomFilter.type = 'lowpass';
-            // Тембр взрыва: резкая яркость в начале, быстро темнеет
-            boomFilter.frequency.setValueAtTime(4000, t0);
-            boomFilter.frequency.exponentialRampToValueAtTime(120, t0 + 1.1);
+            boom.buffer = makeNoiseBuffer(ctx, boomDur);
+            // Два каскадных lowpass (-24 дБ/октава) — убираем яркость, оставляем низ
+            const boomLP1 = ctx.createBiquadFilter();
+            const boomLP2 = ctx.createBiquadFilter();
+            boomLP1.type = 'lowpass';
+            boomLP2.type = 'lowpass';
+            // Тембр: сразу приглушённый, низкий, медленно "темнеет" ещё сильнее
+            boomLP1.frequency.setValueAtTime(900, t0);
+            boomLP1.frequency.exponentialRampToValueAtTime(140, t0 + boomDur * 0.7);
+            boomLP2.frequency.setValueAtTime(700, t0);
+            boomLP2.frequency.exponentialRampToValueAtTime(110, t0 + boomDur * 0.7);
+            // "Перекатывание": медленная модуляция среза фильтра — гул волнами катится
+            const rumbleLFO = ctx.createOscillator();
+            const rumbleDepth = ctx.createGain();
+            rumbleLFO.type = 'sine';
+            rumbleLFO.frequency.setValueAtTime(3.2, t0);
+            rumbleLFO.frequency.linearRampToValueAtTime(1.6, t0 + boomDur);
+            rumbleDepth.gain.setValueAtTime(180, t0);
+            rumbleDepth.gain.exponentialRampToValueAtTime(40, t0 + boomDur);
+            rumbleLFO.connect(rumbleDepth);
+            rumbleDepth.connect(boomLP1.frequency);
+            rumbleLFO.start(t0);
+            rumbleLFO.stop(t0 + boomDur);
             const boomGain = ctx.createGain();
             boomGain.gain.setValueAtTime(0.0001, t0);
-            boomGain.gain.exponentialRampToValueAtTime(0.7, t0 + 0.02); // резкая атака
-            boomGain.gain.exponentialRampToValueAtTime(0.08, t0 + 0.35); // быстрый спад
-            boomGain.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.2); // "хвост"
-            boom.connect(boomFilter);
-            boomFilter.connect(boomGain);
+            boomGain.gain.exponentialRampToValueAtTime(0.75, t0 + 0.02); // резкая атака
+            boomGain.gain.exponentialRampToValueAtTime(0.25, t0 + 0.5);  // начальный спад
+            boomGain.gain.exponentialRampToValueAtTime(0.14, t0 + 1.2);  // длинный низкий гул
+            boomGain.gain.exponentialRampToValueAtTime(0.05, t0 + 1.8);  // гул догорает
+            boomGain.gain.exponentialRampToValueAtTime(0.0001, t0 + fadeEnd); // конец быстро затухает
+            boom.connect(boomLP1);
+            boomLP1.connect(boomLP2);
+            boomLP2.connect(boomGain);
             boomGain.connect(bus);
             boom.start(t0);
-            boom.stop(t0 + 1.4);
+            boom.stop(t0 + fadeEnd + 0.05); // останавливаем сразу после затухания — хвоста шума нет
 
             // --- 3. Низкочастотный удар ("бочка", ощущение удара в груди) ---
             const sub = ctx.createOscillator();
             const subGain = ctx.createGain();
             sub.type = 'sine';
-            sub.frequency.setValueAtTime(120, t0);
-            sub.frequency.exponentialRampToValueAtTime(35, t0 + 0.5);
+            sub.frequency.setValueAtTime(90, t0);
+            sub.frequency.exponentialRampToValueAtTime(28, t0 + 0.6);
             subGain.gain.setValueAtTime(0.0001, t0);
-            subGain.gain.exponentialRampToValueAtTime(0.9, t0 + 0.015);
-            subGain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.7);
+            subGain.gain.exponentialRampToValueAtTime(0.95, t0 + 0.015);
+            subGain.gain.exponentialRampToValueAtTime(0.25, t0 + 0.5);
+            subGain.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.4);
             sub.connect(subGain);
             subGain.connect(bus);
             sub.start(t0);
-            sub.stop(t0 + 0.75);
+            sub.stop(t0 + 1.45);
 
-            // --- 4. Редкие потрескивающие искры после залпа ---
+            // --- 4. Редкие потрескивающие искры после залпа (приглушённые, низкие) ---
             for (let i = 0; i < 6; i++) {
-                const crackT = t0 + 0.15 + Math.random() * 0.9;
+                const crackT = t0 + 0.15 + Math.random() * 1.4;
                 const crack = ctx.createBufferSource();
                 crack.buffer = makeNoiseBuffer(ctx, 0.03);
                 const crackFilter = ctx.createBiquadFilter();
-                crackFilter.type = 'highpass';
-                crackFilter.frequency.value = 2500 + Math.random() * 3000;
+                crackFilter.type = 'bandpass';
+                crackFilter.Q.value = 1.5;
+                crackFilter.frequency.value = 500 + Math.random() * 900;
                 const crackGain = ctx.createGain();
                 crackGain.gain.setValueAtTime(0.0001, crackT);
-                crackGain.gain.exponentialRampToValueAtTime(0.06 + Math.random() * 0.05, crackT + 0.003);
+                crackGain.gain.exponentialRampToValueAtTime(0.05 + Math.random() * 0.04, crackT + 0.003);
                 crackGain.gain.exponentialRampToValueAtTime(0.0001, crackT + 0.03);
                 crack.connect(crackFilter);
                 crackFilter.connect(crackGain);
