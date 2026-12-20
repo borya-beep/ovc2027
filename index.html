@@ -632,8 +632,8 @@
             // --- 2. Низкий "перекатывающийся" залп (без ревербераций) ---
             // Длинный гул как от уличного взрыва, но конец резко обрывается:
             // белый шум полностью затухает до остановки источника, чтобы не "сыпалось"
-            const boomDur = 2.6;   // общая длительность залпа
-            const fadeEnd = 2.2;   // к этому моменту громкость уже ~0 (быстрое затухание конца)
+            const boomDur = 1.3;   // общая длительность залпа (хвост сокращён вдвое)
+            const fadeEnd = 1.1;   // к этому моменту громкость уже ~0 (быстрое затухание конца)
             const boom = ctx.createBufferSource();
             boom.buffer = makeNoiseBuffer(ctx, boomDur);
             // Два каскадных lowpass (-24 дБ/октава) — убираем яркость, оставляем низ
@@ -661,9 +661,9 @@
             const boomGain = ctx.createGain();
             boomGain.gain.setValueAtTime(0.0001, t0);
             boomGain.gain.exponentialRampToValueAtTime(0.75, t0 + 0.02); // резкая атака
-            boomGain.gain.exponentialRampToValueAtTime(0.25, t0 + 0.5);  // начальный спад
-            boomGain.gain.exponentialRampToValueAtTime(0.14, t0 + 1.2);  // длинный низкий гул
-            boomGain.gain.exponentialRampToValueAtTime(0.05, t0 + 1.8);  // гул догорает
+            boomGain.gain.exponentialRampToValueAtTime(0.25, t0 + 0.25); // начальный спад
+            boomGain.gain.exponentialRampToValueAtTime(0.14, t0 + 0.6);  // низкий гул
+            boomGain.gain.exponentialRampToValueAtTime(0.05, t0 + 0.9);  // гул догорает
             boomGain.gain.exponentialRampToValueAtTime(0.0001, t0 + fadeEnd); // конец быстро затухает
             boom.connect(boomLP1);
             boomLP1.connect(boomLP2);
@@ -680,16 +680,16 @@
             sub.frequency.exponentialRampToValueAtTime(28, t0 + 0.6);
             subGain.gain.setValueAtTime(0.0001, t0);
             subGain.gain.exponentialRampToValueAtTime(0.95, t0 + 0.015);
-            subGain.gain.exponentialRampToValueAtTime(0.25, t0 + 0.5);
-            subGain.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.4);
+            subGain.gain.exponentialRampToValueAtTime(0.25, t0 + 0.3);
+            subGain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.7);
             sub.connect(subGain);
             subGain.connect(bus);
             sub.start(t0);
-            sub.stop(t0 + 1.45);
+            sub.stop(t0 + 0.75);
 
             // --- 4. Редкие потрескивающие искры после залпа (приглушённые, низкие) ---
             for (let i = 0; i < 6; i++) {
-                const crackT = t0 + 0.15 + Math.random() * 1.4;
+                const crackT = t0 + 0.15 + Math.random() * 0.7;
                 const crack = ctx.createBufferSource();
                 crack.buffer = makeNoiseBuffer(ctx, 0.03);
                 const crackFilter = ctx.createBiquadFilter();
