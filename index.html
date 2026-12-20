@@ -472,7 +472,10 @@
             starsContainer.appendChild(star);
         }
 
-        // Create snowflakes
+        // ===== Снег: идёт только от больших салютов (двойной клик / клик по овечке) 30 секунд =====
+        let snowInterval = null;
+        let snowStopTimer = null;
+
         function createSnowflake() {
             const snowflake = document.createElement('div');
             snowflake.className = 'snowflake';
@@ -488,7 +491,21 @@
             }, 15000);
         }
 
-        setInterval(createSnowflake, 300);
+        // Запуск снегопада на 30 секунд; повторный запуск продлевает снег ещё на 30 с
+        function startSnow(durationMs = 30000) {
+            if (!snowInterval) {
+                snowInterval = setInterval(createSnowflake, 300);
+            }
+            clearTimeout(snowStopTimer);
+            snowStopTimer = setTimeout(stopSnow, durationMs);
+        }
+
+        function stopSnow() {
+            clearInterval(snowInterval);
+            snowInterval = null;
+            snowStopTimer = null;
+        }
+        // Снег не запускается при загрузке страницы — только от больших салютов
 
         // Create ambient background fireworks (переименовано, чтобы не конфликтовать с createFirework(x, y))
         function createFireworkAmbi() {
@@ -673,6 +690,8 @@
                 // Если овечка уже в прыжке — игнорируем повторный клик до приземления
                 if (sheep.classList.contains('is-jumping')) return;
                     sheep.classList.add('is-jumping');
+                // Большой салют от овечки — запускаем снег на 30 секунд
+                startSnow(30000);
                 // Находим координаты овечки на экране, чтобы салюты взрывались вокруг неё
             const rect = sheep.getBoundingClientRect();
             const centerX = rect.left + rect.width / 2;
@@ -764,6 +783,9 @@
     // 4. Двойной клик не по овечке -> серия из 3 залпов с задержкой
     document.addEventListener('dblclick', (e) => {
         if (e.target.closest('.sheep-container')) return;
+
+        // Большой салют (серия залпов) — запускаем снег на 30 секунд
+        startSnow(30000);
 
         // Первый залп срабатывает сразу в точке двойного клика,
         // а 2-й и 3-й запускаем с задержкой 250 мс и 500 мс и лёгким разбросом
