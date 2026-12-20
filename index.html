@@ -526,6 +526,146 @@
         setTimeout(createFireworkAmbi, 1200);
     </script>
     <script>
+        // ===== Звук салюта через Web Audio API (без внешних файлов) =====
+        let audioCtx = null;
+
+        // Инициализация аудио при первом клике (требование браузеров:
+        // AudioContext нельзя запустить без пользовательского жеста)
+        function initAudio() {
+            if (!audioCtx) {
+                const AC = window.AudioContext || window.webkitAudioContext;
+                if (!AC) return; // если Web Audio не поддерживается — играем без звука
+                audioCtx = new AC();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        // Генерация "шумового" буфера (белый шум), используется для залпа и свиста
+        function makeNoiseBuffer(ctx, seconds) {
+            const length = Math.floor(ctx.sampleRate * seconds);
+            const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+            const data = buffer.getChannelData(0);
+            for (let i = 0; i < length; i++) {
+                data[i] = Math.random() * 2 - 1;
+            }
+            return buffer;
+        }
+
+        // Реалистичный взрыв салюта:
+        // x — горизонтальная координата залпа (0..innerWidth), используется для стереопанорамы
+        function playFireworkSound(x) {
+            if (!audioCtx || audioCtx.state !== 'running') return;
+
+            const ctx = audioCtx;
+            const now = ctx.currentTime;
+
+            // Панорама по позиции залпа: слева звучит левее, справа — правее
+            const pan = Math.max(-1, Math.min(1, (x / window.innerWidth) * 2 - 1));
+            const panner = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+            const bus = ctx.createGain();
+            bus.gain.value = 0.9;
+            if (panner) {
+                panner.pan.value = pan;
+                bus.connect(panner);
+                panner.connect(ctx.destination);
+            } else {
+                bus.connect(ctx.destination);
+            }
+
+            // --- 1. Щелчок запуска (короткий резкий "пик") ---
+            const clickOsc = ctx.createOscillator();
+            const clickGain = ctx.createGain();
+            clickOsc.type = 'triangle';
+            clickOsc.frequency.setValueAtTime(1800, now);
+            clickOsc.frequency.exponentialRampToValueAtTime(300, now + 0.06);
+            clickGain.gain.setValueAtTime(0.0001, now);
+            clickGain.gain.exponentialRampToValueAtTime(0.25, now + 0.005);
+            clickGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.08);
+            clickOsc.connect(clickGain);
+            clickGain.connect(bus);
+            clickOsc.start(now);
+            clickOsc.stop(now + 0.1);
+
+            // Свистящая "ракета" — шум через полосовой фильтр со подъёмом частоты
+            const whistle = ctx.createBufferSource();
+            whistle.buffer = makeNoiseBuffer(ctx, 0.35);
+            const whistleFilter = ctx.createBiquadFilter();
+            whistleFilter.type = 'bandpass';
+            whistleFilter.Q.value = 8;
+            whistleFilter.frequency.setValueAtTime(900, now);
+            whistleFilter.frequency.exponentialRampToValueAtTime(2600, now + 0.3);
+            const whistleGain = ctx.createGain();
+            whistleGain.gain.setValueAtTime(0.0001, now);
+            whistleGain.gain.exponentialRampToValueAtTime(0.08, now + 0.1);
+            whistleGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.32);
+            whistle.connect(whistleFilter);
+            whistleFilter.connect(whistleGain);
+            whistleGain.connect(bus);
+            whistle.start(now);
+            whistle.stop(now + 0.35);
+
+            // --- Взрыв происходит чуть позже, после "подлёта" ракеты ---
+            const t0 = now + 0.35;
+
+            // --- 2. Шумовой залп с огибающей (громкий хлопок, затухающий ~1.2 с) ---
+            const boom = ctx.createBufferSource();
+            boom.buffer = makeNoiseBuffer(ctx, 1.4);
+            const boomFilter = ctx.createBiquadFilter();
+            boomFilter.type = 'lowpass';
+            // Тембр взрыва: резкая яркость в начале, быстро темнеет
+            boomFilter.frequency.setValueAtTime(4000, t0);
+            boomFilter.frequency.exponentialRampToValueAtTime(120, t0 + 1.1);
+            const boomGain = ctx.createGain();
+            boomGain.gain.setValueAtTime(0.0001, t0);
+            boomGain.gain.exponentialRampToValueAtTime(0.7, t0 + 0.02); // резкая атака
+            boomGain.gain.exponentialRampToValueAtTime(0.08, t0 + 0.35); // быстрый спад
+            boomGain.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.2); // "хвост"
+            boom.connect(boomFilter);
+            boomFilter.connect(boomGain);
+            boomGain.connect(bus);
+            boom.start(t0);
+            boom.stop(t0 + 1.4);
+
+            // --- 3. Низкочастотный удар ("бочка", ощущение удара в груди) ---
+            const sub = ctx.createOscillator();
+            const subGain = ctx.createGain();
+            sub.type = 'sine';
+            sub.frequency.setValueAtTime(120, t0);
+            sub.frequency.exponentialRampToValueAtTime(35, t0 + 0.5);
+            subGain.gain.setValueAtTime(0.0001, t0);
+            subGain.gain.exponentialRampToValueAtTime(0.9, t0 + 0.015);
+            subGain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.7);
+            sub.connect(subGain);
+            subGain.connect(bus);
+            sub.start(t0);
+            sub.stop(t0 + 0.75);
+
+            // --- 4. Редкие потрескивающие искры после залпа ---
+            for (let i = 0; i < 6; i++) {
+                const crackT = t0 + 0.15 + Math.random() * 0.9;
+                const crack = ctx.createBufferSource();
+                crack.buffer = makeNoiseBuffer(ctx, 0.03);
+                const crackFilter = ctx.createBiquadFilter();
+                crackFilter.type = 'highpass';
+                crackFilter.frequency.value = 2500 + Math.random() * 3000;
+                const crackGain = ctx.createGain();
+                crackGain.gain.setValueAtTime(0.0001, crackT);
+                crackGain.gain.exponentialRampToValueAtTime(0.06 + Math.random() * 0.05, crackT + 0.003);
+                crackGain.gain.exponentialRampToValueAtTime(0.0001, crackT + 0.03);
+                crack.connect(crackFilter);
+                crackFilter.connect(crackGain);
+                crackGain.connect(bus);
+                crack.start(crackT);
+                crack.stop(crackT + 0.04);
+            }
+        }
+
+        // Инициализация аудио при любом первом клике по странице
+        document.addEventListener('click', initAudio, { once: true });
+        document.addEventListener('touchstart', initAudio, { once: true });
+
         const sheep = document.querySelector('.sheep-container');
     
         if (sheep) {
@@ -563,6 +703,9 @@
         }
     // 2. Функция создания фейерверка в координатах (x, y)
     function createFirework(x, y) {
+        // Звук взрыва только для кликовых салютов (фоновые — без звука)
+        playFireworkSound(x);
+
         const firework = document.createElement('div');
         firework.className = 'firework';
         firework.style.left = `${x}px`;
