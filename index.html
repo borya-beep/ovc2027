@@ -491,8 +491,11 @@
             }, 15000);
         }
 
-        // Запуск снегопада на 30 секунд; повторный запуск продлевает снег ещё на 30 с
-        function startSnow(durationMs = 30000) {
+        // Длительность снегопада от одного большого салюта (мс). Меняйте только здесь.
+        const SNOW_DURATION = 7000;
+
+        // Запуск снегопада; повторный запуск продлевает снег ещё на SNOW_DURATION
+        function startSnow(durationMs = SNOW_DURATION) {
             if (!snowInterval) {
                 snowInterval = setInterval(createSnowflake, 300);
             }
@@ -690,8 +693,8 @@
                 // Если овечка уже в прыжке — игнорируем повторный клик до приземления
                 if (sheep.classList.contains('is-jumping')) return;
                     sheep.classList.add('is-jumping');
-                // Большой салют от овечки — запускаем снег на 30 секунд
-                startSnow(30000);
+                // Большой салют от овечки — запускаем снег на SNOW_DURATION
+                startSnow();
                 // Находим координаты овечки на экране, чтобы салюты взрывались вокруг неё
             const rect = sheep.getBoundingClientRect();
             const centerX = rect.left + rect.width / 2;
@@ -784,8 +787,8 @@
     document.addEventListener('dblclick', (e) => {
         if (e.target.closest('.sheep-container')) return;
 
-        // Большой салют (серия залпов) — запускаем снег на 30 секунд
-        startSnow(30000);
+        // Большой салют (серия залпов) — запускаем снег на SNOW_DURATION
+        startSnow();
 
         // Первый залп срабатывает сразу в точке двойного клика,
         // а 2-й и 3-й запускаем с задержкой 250 мс и 500 мс и лёгким разбросом
