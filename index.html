@@ -490,8 +490,8 @@
 
         setInterval(createSnowflake, 300);
 
-        // Create fireworks
-        function createFirework() {
+        // Create ambient background fireworks (переименовано, чтобы не конфликтовать с createFirework(x, y))
+        function createFireworkAmbi() {
             const firework = document.createElement('div');
             firework.className = 'firework';
             const x = 10 + Math.random() * 80;
@@ -521,9 +521,9 @@
             setTimeout(() => firework.remove(), 1500);
         }
 
-        setInterval(createFirework, 2000);
-        setTimeout(createFirework, 500);
-        setTimeout(createFirework, 1200);
+        setInterval(createFireworkAmbi, 2000);
+        setTimeout(createFireworkAmbi, 500);
+        setTimeout(createFireworkAmbi, 1200);
     </script>
     <script>
         const sheep = document.querySelector('.sheep-container');
